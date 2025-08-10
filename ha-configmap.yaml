@@ -1,0 +1,26 @@
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: haproxy-config
+data:
+  haproxy.cfg: |
+    global
+      maxconn 100
+
+    defaults
+      mode tcp
+      timeout connect 10s
+      timeout client 1m
+      timeout server 1m
+
+    frontend postgres
+      bind *:5432       ##tell haproxy to Listens on port 5432 (the PostgreSQL port).
+      default_backend postgresql_backend  ##specify the backend to use for incoming connections.
+
+    backend postgresql_backend
+      option httpchk GET /role      ##This tells HAProxy to perform an HTTP health check by making a GET /role request.
+      http-check expect string "primary"
+      server postgres-0 postgres-0.postgres.default.svc.cluster.local:5432 check port 8008
+      server postgres-1 postgres-1.postgres.default.svc.cluster.local:5432 check port 8008
+      server postgres-2 postgres-2.postgres.default.svc.cluster.local:5432 check port 8008

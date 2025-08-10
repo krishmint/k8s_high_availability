@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: "postgres"
+  replicas: 3
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      serviceAccountName: patroni
+      containers:
+      - name: patroni
+        image: ghcr.io/zalando/spilo-17:4.0-p2
+        env:
+        - name: PATRONI_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: PATRONI_SCOPE
+          value: "pg-ha"
+        - name: PATRONI_NAMESPACE
+          value: "default"
+        - name: PATRONI_REST_API_LISTEN
+          value: "0.0.0.0:8008"
+        - name: PATRONI_REST_API_CONNECT_ADDRESS
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: PATRONI_POSTGRESQL_DATA_DIR
+          value: "/var/lib/postgresql/data"
+        - name: PATRONI_POSTGRESQL_LISTEN
+          value: "0.0.0.0:5432"
+        - name: PATRONI_POSTGRESQL_CONNECT_ADDRESS
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: PATRONI_ETCD3_HOSTS
+          value: "etcd:2379"
+        - name: PATRONI_CONFIGURATION
+          value: |
+            {
+              "etcd": {
+                "hosts": ["etcd:2379"]
+              }
+            }
+        - name: PATRONI_KUBERNETES_USE_ENDPOINTS
+          value: "true"
+        - name: PATRONI_KUBERNETES_ROLE_LABEL
+          value: "role"
+        - name: PATRONI_KUBERNETES_LABELS
+          value: '{"app": "postgres"}'
+        - name: PATRONI_LOG_LEVEL
+          value: "DEBUG"
+
+        - name: PATRONI_POSTGRESQL_ADMIN_PASSWORD
+          value: admin
+        - name: PATRONI_POSTGRESQL_SUPERUSER_PASSWORD
+          value: postgres
+        - name: PATRONI_POSTGRESQL_DATABASE
+          value: mydb
+        - name: PATRONI_POSTGRESQL_USERNAME
+          value: myuser
+        - name: PATRONI_POSTGRESQL_PASSWORD
+          value: mypass
+        ports:
+        - containerPort: 5432
+        - containerPort: 8008
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: pgdata
+  volumeClaimTemplates:
+  - metadata:
+      name: pgdata
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 1Gi
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+  - name: postgres
+    port: 5432
